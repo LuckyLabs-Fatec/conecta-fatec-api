@@ -4,12 +4,13 @@ import { Proposal } from "@/domain/models/Proposal";
 import { ProposalStatus } from "@/domain/models/Status";
 import { UserRole } from "@/domain/models/User";
 import {
+  ClassifyProposalParams,
   CreateProposalParams,
-  UpdateProposalParams,
   ListProposalsParams,
   ListUserProposalsParams,
   PaginatedProposals,
   ProposalRepository,
+  UpdateProposalParams,
 } from "@/domain/repositories/ProposalRepository";
 import { getPrismaClient } from "@/infra/database/prisma/client";
 
@@ -49,11 +50,19 @@ type PrismaClientLike = {
         optionalContactPhoneIsWhats?: boolean;
         optionalContactEmail?: string;
         active?: boolean;
+        suggestedCourseId?: string | null;
+        classificationConfidence?: number | null;
+        classificationReason?: string | null;
+        classifiedAt?: Date | null;
       };
       include: {
         createdBy: true;
       };
     }): Promise<ProposalRecord>;
+    findUnique(args: {
+      where: { id: string };
+      include: { createdBy: true };
+    }): Promise<ProposalRecord | null>;
     findMany(args?: {
       skip?: number;
       take?: number;
@@ -97,7 +106,37 @@ type ProposalRecord = {
   optionalContactEmail: string | null;
   active: boolean;
   createdBy: UserRecord;
+  suggestedCourseId: string | null;
+  classificationConfidence: number | null;
+  classificationReason: string | null;
+  classifiedAt: Date | null;
 };
+
+function mapProposal(record: ProposalRecord): Proposal {
+  return {
+    id: record.id,
+    title: record.title,
+    description: record.description,
+    submissionDate: record.submissionDate,
+    status: record.status as ProposalStatus,
+    attachments: record.attachments,
+    optionalContactPhone: record.optionalContactPhone ?? undefined,
+    optionalContactPhoneIsWhats: record.optionalContactPhoneIsWhats,
+    optionalContactEmail: record.optionalContactEmail ?? undefined,
+    active: record.active,
+    user: {
+      id: record.createdBy.id,
+      email: record.createdBy.email,
+      name: record.createdBy.name ?? undefined,
+      avatar: record.createdBy.avatar ?? undefined,
+      role: record.createdBy.role,
+    },
+    suggestedCourseId: record.suggestedCourseId ?? undefined,
+    classificationConfidence: record.classificationConfidence ?? undefined,
+    classificationReason: record.classificationReason ?? undefined,
+    classifiedAt: record.classifiedAt ?? undefined,
+  };
+}
 
 export class PrismaProposalRepository implements ProposalRepository {
   constructor(
@@ -126,25 +165,31 @@ export class PrismaProposalRepository implements ProposalRepository {
       },
     });
 
-    return {
-      id: createdProposal.id,
-      title: createdProposal.title,
-      description: createdProposal.description,
-      submissionDate: createdProposal.submissionDate,
-      status: createdProposal.status as ProposalStatus,
-      attachments: createdProposal.attachments,
-      optionalContactPhone: createdProposal.optionalContactPhone ?? undefined,
-      optionalContactPhoneIsWhats: createdProposal.optionalContactPhoneIsWhats,
-      optionalContactEmail: createdProposal.optionalContactEmail ?? undefined,
-      active: createdProposal.active,
-      user: {
-        id: createdProposal.createdBy.id,
-        email: createdProposal.createdBy.email,
-        name: createdProposal.createdBy.name ?? undefined,
-        avatar: createdProposal.createdBy.avatar ?? undefined,
-        role: createdProposal.createdBy.role,
+    return mapProposal(createdProposal);
+  }
+
+  async findById(id: string): Promise<Proposal | null> {
+    const proposal = await this.db.proposal.findUnique({
+      where: { id },
+      include: { createdBy: true },
+    });
+
+    return proposal ? mapProposal(proposal) : null;
+  }
+
+  async classify(id: string, data: ClassifyProposalParams): Promise<Proposal> {
+    const updated = await this.db.proposal.update({
+      where: { id },
+      data: {
+        suggestedCourseId: data.suggestedCourseId,
+        classificationConfidence: data.classificationConfidence,
+        classificationReason: data.classificationReason,
+        classifiedAt: data.classifiedAt,
       },
-    };
+      include: { createdBy: true },
+    });
+
+    return mapProposal(updated);
   }
 
   async update(id: string, data: UpdateProposalParams): Promise<Proposal> {
@@ -174,30 +219,10 @@ export class PrismaProposalRepository implements ProposalRepository {
     const updatedProposal = await this.db.proposal.update({
       where: { id },
       data: updateData,
-      include: {
-        createdBy: true,
-      },
+      include: { createdBy: true },
     });
 
-    return {
-      id: updatedProposal.id,
-      title: updatedProposal.title,
-      description: updatedProposal.description,
-      submissionDate: updatedProposal.submissionDate,
-      status: updatedProposal.status as ProposalStatus,
-      attachments: updatedProposal.attachments,
-      optionalContactPhone: updatedProposal.optionalContactPhone ?? undefined,
-      optionalContactPhoneIsWhats: updatedProposal.optionalContactPhoneIsWhats,
-      optionalContactEmail: updatedProposal.optionalContactEmail ?? undefined,
-      active: updatedProposal.active,
-      user: {
-        id: updatedProposal.createdBy.id,
-        email: updatedProposal.createdBy.email,
-        name: updatedProposal.createdBy.name ?? undefined,
-        avatar: updatedProposal.createdBy.avatar ?? undefined,
-        role: updatedProposal.createdBy.role,
-      },
-    };
+    return mapProposal(updatedProposal);
   }
 
   async delete(id: string): Promise<void> {
@@ -217,93 +242,42 @@ export class PrismaProposalRepository implements ProposalRepository {
       this.db.proposal.findMany({
         skip,
         take: params.limit,
-        orderBy: {
-          submissionDate: "desc",
-        },
+        orderBy: { submissionDate: "desc" },
         where,
-        include: {
-          createdBy: true,
-        },
+        include: { createdBy: true },
       }),
     ]);
 
-    const totalPages = Math.max(1, Math.ceil(totalItems / params.limit));
-
     return {
-      items: proposals.map((proposal) => ({
-        id: proposal.id,
-        title: proposal.title,
-        description: proposal.description,
-        submissionDate: proposal.submissionDate,
-        status: proposal.status as ProposalStatus,
-        attachments: proposal.attachments,
-        optionalContactPhone: proposal.optionalContactPhone ?? undefined,
-        optionalContactPhoneIsWhats: proposal.optionalContactPhoneIsWhats,
-        optionalContactEmail: proposal.optionalContactEmail ?? undefined,
-        active: proposal.active,
-        user: {
-          id: proposal.createdBy.id,
-          email: proposal.createdBy.email,
-          name: proposal.createdBy.name ?? undefined,
-          avatar: proposal.createdBy.avatar ?? undefined,
-          role: proposal.createdBy.role,
-        },
-      })),
+      items: proposals.map(mapProposal),
       page: params.page,
       limit: params.limit,
       totalItems,
-      totalPages,
+      totalPages: Math.max(1, Math.ceil(totalItems / params.limit)),
     };
   }
 
   async findPaginatedByUser(params: ListUserProposalsParams): Promise<PaginatedProposals> {
     const skip = (params.page - 1) * params.limit;
-    const where = {
-      createdByUserId: params.userId,
-      active: true,
-    };
+    const where = { createdByUserId: params.userId, active: true };
 
     const [totalItems, proposals] = await Promise.all([
       this.db.proposal.count({ where }),
       this.db.proposal.findMany({
         skip,
         take: params.limit,
-        orderBy: {
-          submissionDate: "desc",
-        },
+        orderBy: { submissionDate: "desc" },
         where,
-        include: {
-          createdBy: true,
-        },
+        include: { createdBy: true },
       }),
     ]);
 
-    const totalPages = Math.max(1, Math.ceil(totalItems / params.limit));
-
     return {
-      items: proposals.map((proposal) => ({
-        id: proposal.id,
-        title: proposal.title,
-        description: proposal.description,
-        submissionDate: proposal.submissionDate,
-        status: proposal.status as ProposalStatus,
-        attachments: proposal.attachments,
-        optionalContactPhone: proposal.optionalContactPhone ?? undefined,
-        optionalContactPhoneIsWhats: proposal.optionalContactPhoneIsWhats,
-        optionalContactEmail: proposal.optionalContactEmail ?? undefined,
-        active: proposal.active,
-        user: {
-          id: proposal.createdBy.id,
-          email: proposal.createdBy.email,
-          name: proposal.createdBy.name ?? undefined,
-          avatar: proposal.createdBy.avatar ?? undefined,
-          role: proposal.createdBy.role,
-        },
-      })),
+      items: proposals.map(mapProposal),
       page: params.page,
       limit: params.limit,
       totalItems,
-      totalPages,
+      totalPages: Math.max(1, Math.ceil(totalItems / params.limit)),
     };
   }
 }

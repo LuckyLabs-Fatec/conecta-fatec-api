@@ -24,6 +24,13 @@ export type UpdateProposalParams = {
   optionalContactEmail?: string;
 };
 
+export type ClassifyProposalParams = {
+  suggestedCourseId: string;
+  classificationConfidence: number;
+  classificationReason: string;
+  classifiedAt: Date;
+};
+
 export type ListProposalsParams = {
   page: number;
   limit: number;
@@ -45,6 +52,8 @@ export interface ProposalRepository {
   create(data: CreateProposalParams): Promise<Proposal>;
   update(id: string, data: UpdateProposalParams): Promise<Proposal>;
   delete(id: string): Promise<void>;
+  findById(id: string): Promise<Proposal | null>;
+  classify(id: string, data: ClassifyProposalParams): Promise<Proposal>;
   findPaginated(params: ListProposalsParams): Promise<PaginatedProposals>;
   findPaginatedByUser(params: ListUserProposalsParams): Promise<PaginatedProposals>;
 }

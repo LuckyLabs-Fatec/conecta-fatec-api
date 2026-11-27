@@ -23,8 +23,8 @@ type PrismaClientLike = {
       data: { name?: string; description?: string; active?: boolean };
     }): Promise<CourseRecord>;
     findMany(args: {
-      skip: number;
-      take: number;
+      skip?: number;
+      take?: number;
       orderBy: { name: "asc" };
       where: { active: boolean };
     }): Promise<CourseRecord[]>;
@@ -72,6 +72,15 @@ export class PrismaCourseRepository implements CourseRepository {
       where: { id },
       data: { active: false },
     });
+  }
+
+  async findAll(): Promise<Course[]> {
+    const courses = await this.db.course.findMany({
+      orderBy: { name: "asc" },
+      where: { active: true },
+    });
+
+    return courses.map(mapCourse);
   }
 
   async findPaginated(params: ListParams): Promise<Paginated<Course>> {

@@ -1,5 +1,9 @@
+import { AnthropicProposalClassifier } from "@/infra/classifiers/AnthropicProposalClassifier";
+import { PrismaCourseRepository } from "@/infra/repositories/PrismaCourseRepository";
 import { PrismaProposalRepository } from "@/infra/repositories/PrismaProposalRepository";
+import { ClassifyProposal } from "@/domain/usecases/proposal/ClassifyProposal";
 import {
+  ClassifyProposalContract,
   CreateProposalRequest,
   UpdateProposalRequest,
   ProposalController,
@@ -8,6 +12,9 @@ import {
 
 export function makeProposalController(): ProposalController {
   const proposalRepository = new PrismaProposalRepository();
+  const courseRepository = new PrismaCourseRepository();
+  const classifier = new AnthropicProposalClassifier();
+  const classifyProposalUseCase = new ClassifyProposal(proposalRepository, courseRepository, classifier);
 
   return new ProposalController(
     {
@@ -92,5 +99,10 @@ export function makeProposalController(): ProposalController {
     {
       execute: (id: string) => proposalRepository.delete(id),
     },
+    {
+      async execute(id: string): Promise<ProposalResponse> {
+        return classifyProposalUseCase.execute(id);
+      },
+    } satisfies ClassifyProposalContract,
   );
 }

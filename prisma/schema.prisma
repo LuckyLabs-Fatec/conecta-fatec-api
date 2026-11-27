@@ -64,7 +64,12 @@ model Proposal {
   optionalContactEmail        String?        @map("email_contato_opcional") @db.VarChar(100)
   createdByUserId             String         @map("created_by_user_id") @db.Uuid
   active                      Boolean        @default(true) @map("active")
+  suggestedCourseId           String?        @map("suggested_course_id") @db.Uuid
+  classificationConfidence    Float?         @map("classification_confidence")
+  classificationReason        String?        @map("classification_reason") @db.Text
+  classifiedAt                DateTime?      @map("classified_at")
   createdBy                   User           @relation(fields: [createdByUserId], references: [id])
+  suggestedCourse             Course?        @relation("ProposalSuggestedCourse", fields: [suggestedCourseId], references: [id])
   projects                    Project[]
   createdAt                   DateTime       @default(now()) @map("created_at")
   updatedAt                   DateTime       @updatedAt @map("updated_at")
@@ -84,11 +89,12 @@ model Notification {
 }
 
 model Course {
-  id          String    @id @default(uuid()) @map("id") @db.Uuid
-  name        String    @map("name") @db.VarChar(60)
-  description String?   @map("description") @db.Text
-  active      Boolean   @default(true) @map("active")
-  projects    Project[]
+  id                   String     @id @default(uuid()) @map("id") @db.Uuid
+  name                 String     @map("name") @db.VarChar(60)
+  description          String?    @map("description") @db.Text
+  active               Boolean    @default(true) @map("active")
+  projects             Project[]
+  suggestedInProposals Proposal[] @relation("ProposalSuggestedCourse")
 
   @@map("courses")
 }

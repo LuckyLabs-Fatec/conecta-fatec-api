@@ -21,4 +21,8 @@ export interface Proposal {
   optionalContactEmail?: string;
   active: boolean;
   user: ProposalUser;
+  suggestedCourseId?: string;
+  classificationConfidence?: number;
+  classificationReason?: string;
+  classifiedAt?: Date;
 }

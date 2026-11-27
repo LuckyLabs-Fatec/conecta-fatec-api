@@ -26,6 +26,10 @@ export type ProposalResponse = {
   optionalContactEmail?: string;
   active: boolean;
   user: ProposalAuthorResponse;
+  suggestedCourseId?: string;
+  classificationConfidence?: number;
+  classificationReason?: string;
+  classifiedAt?: Date;
 };
 
 export type CreateProposalRequest = {
@@ -61,6 +65,10 @@ export type UpdateProposalContract = {
 
 export type DeleteProposalContract = {
   execute(id: string): Promise<void>;
+};
+
+export type ClassifyProposalContract = {
+  execute(id: string): Promise<ProposalResponse>;
 };
 
 export type ListProposalsQuery = {
@@ -103,6 +111,7 @@ export class ProposalController {
     private readonly listMyProposals: ListMyProposalsContract,
     private readonly updateProposal?: UpdateProposalContract,
     private readonly deleteProposal?: DeleteProposalContract,
+    private readonly classifyProposal?: ClassifyProposalContract,
   ) {}
 
   async create(req: Request, res: Response): Promise<void> {
@@ -308,6 +317,28 @@ export class ProposalController {
     }
   }
 
+  async classify(req: Request, res: Response): Promise<void> {
+    if (!this.classifyProposal) {
+      res.status(501).json({ message: "Not implemented" });
+      return;
+    }
+
+    try {
+      const proposalId = this.getIdParam(req);
+
+      if (!proposalId) {
+        throw new InvalidProposalPayloadError("Proposal ID is required");
+      }
+
+      const proposal = await this.classifyProposal.execute(proposalId);
+      res.status(200).json(this.serializeProposal(proposal));
+    } catch (error: unknown) {
+      const statusCode = HttpErrorMapper.getStatusCode(error);
+      const message = HttpErrorMapper.getMessage(error);
+      res.status(statusCode).json({ message });
+    }
+  }
+
   private validateRequiredFields(fields: {
     title?: unknown;
     description?: unknown;
@@ -385,6 +416,10 @@ export class ProposalController {
       optionalContactEmail: proposal.optionalContactEmail,
       active: proposal.active,
       user: proposal.user,
+      suggestedCourseId: proposal.suggestedCourseId,
+      classificationConfidence: proposal.classificationConfidence,
+      classificationReason: proposal.classificationReason,
+      classifiedAt: proposal.classifiedAt,
     };
   }
 }

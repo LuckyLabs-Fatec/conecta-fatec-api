@@ -15,5 +15,6 @@ export interface CourseRepository {
   create(data: CreateCourseParams): Promise<Course>;
   update(id: string, data: UpdateCourseParams): Promise<Course>;
   delete(id: string): Promise<void>;
+  findAll(): Promise<Course[]>;
   findPaginated(params: ListParams): Promise<Paginated<Course>>;
 }

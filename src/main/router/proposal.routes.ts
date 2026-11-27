@@ -20,5 +20,8 @@ proposalRoutes.put("/:id", ensureAuthenticated, (req, res) =>
 proposalRoutes.delete("/:id", ensureAuthenticated, (req, res) =>
 	proposalController.delete(req, res),
 );
+proposalRoutes.post("/:id/classify", ensureRole(UserRole.MEDIATOR), (req, res) =>
+	proposalController.classify(req, res),
+);
 
 export { proposalRoutes };
