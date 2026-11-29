@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 
 const files = process.argv
   .slice(2)
@@ -9,8 +10,12 @@ if (files.length === 0) {
   process.exit(0);
 }
 
-const result = spawnSync("pnpm", [
-  "vitest",
+// Run the vitest CLI through the current Node binary instead of spawning `pnpm`:
+// on Windows `pnpm` is a .cmd shim that spawnSync cannot run without a shell.
+const vitestCli = join(process.cwd(), "node_modules", "vitest", "vitest.mjs");
+
+const result = spawnSync(process.execPath, [
+  vitestCli,
   "related",
   "--run",
   "--exclude",
