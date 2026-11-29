@@ -28,6 +28,7 @@ enum NotificationType {
   PROPOSAL_SUBMITTED
   PROPOSAL_STATUS_CHANGED
   PROPOSAL_CONVERTED_TO_PROJECT
+  PROJECT_COMPLETED
   GENERAL
 
   @@map("notification_type")
@@ -39,6 +40,20 @@ enum ProjectStatus {
   COMPLETED
 
   @@map("project_status")
+}
+
+enum ProjectOutcome {
+  SUCCESS
+  UNSUCCESSFUL
+
+  @@map("project_outcome")
+}
+
+enum ProjectFileKind {
+  PHOTO
+  REPORT
+
+  @@map("project_file_kind")
 }
 
 model User {
@@ -127,13 +142,34 @@ model Project {
   courseId           String           @map("course_id") @db.Uuid
   proposalId         String           @map("proposal_id") @db.Uuid
   selectedFeedbackId String?          @map("selected_feedback_id") @db.Uuid
+  completionSummary  String?          @map("completion_summary") @db.Text
+  technicalDetails   String?          @map("technical_details") @db.Text
+  outcome            ProjectOutcome?  @map("outcome")
+  publishToCommunity Boolean          @default(false) @map("publish_to_community")
+  completedAt        DateTime?        @map("completed_at")
   course             Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
   proposal           Proposal         @relation(fields: [proposalId], references: [id], onDelete: Cascade)
   selectedFeedback   Feedback?        @relation("SelectedProjectFeedback", fields: [selectedFeedbackId], references: [id], onDelete: SetNull)
   feedbacks          Feedback[]       @relation("ProjectFeedbacks")
   students           ProjectStudent[]
+  files              ProjectFile[]
 
   @@map("projects")
+}
+
+model ProjectFile {
+  id        String          @id @default(uuid()) @map("id") @db.Uuid
+  projectId String          @map("project_id") @db.Uuid
+  kind      ProjectFileKind @map("kind")
+  fileName  String          @map("file_name") @db.VarChar(255)
+  mimeType  String          @map("mime_type") @db.VarChar(100)
+  size      Int             @map("size")
+  data      Bytes           @map("data")
+  createdAt DateTime        @default(now()) @map("created_at")
+  project   Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@map("project_files")
 }
 
 model Feedback {
