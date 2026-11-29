@@ -354,7 +354,51 @@ describe("proposal routes", () => {
       method: "PUT",
       token: auth.society.token,
       body: { title: "Missing" },
-    })).status).toBe(500);
+    })).status).toBe(404);
+  });
+
+  it("blocks status changes by non-mediators and notifies on the proposal lifecycle", async () => {
+    const auth = await makeAuthContext();
+
+    const created = await server.request<{ id: string }>("/proposals", {
+      method: "POST",
+      token: auth.society.token,
+      body: {
+        title: "Horta",
+        description: "Horta comunitária",
+        submissionDate: "2026-05-20T12:00:00.000Z",
+        status: ProposalStatus.IN_REVIEW,
+        attachments: Buffer.from("file").toString("base64"),
+      },
+    });
+    expect(created.status).toBe(201);
+
+    const mediatorInbox = await server.request<{ items: Array<{ type: string; proposalId: string }> }>(
+      "/notifications",
+      { token: auth.mediator.token },
+    );
+    expect(mediatorInbox.body.items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ type: "PROPOSAL_SUBMITTED", proposalId: created.body.id })]),
+    );
+
+    expect((await server.request(`/proposals/${created.body.id}`, {
+      method: "PUT",
+      token: auth.society.token,
+      body: { status: ProposalStatus.APPROVED },
+    })).status).toBe(403);
+
+    expect((await server.request(`/proposals/${created.body.id}`, {
+      method: "PUT",
+      token: auth.mediator.token,
+      body: { status: ProposalStatus.APPROVED, mediatorNotes: "Parabéns!" },
+    })).status).toBe(200);
+
+    const authorInbox = await server.request<{ items: Array<{ type: string; title: string; message: string }> }>(
+      "/notifications?unread=true",
+      { token: auth.society.token },
+    );
+    expect(authorInbox.body.items[0]).toMatchObject({ type: "PROPOSAL_STATUS_CHANGED", title: "Proposta aprovada" });
+    expect(authorInbox.body.items[0].message).toContain("Parabéns!");
   });
 });
 
@@ -488,18 +532,52 @@ describe("feedback routes", () => {
 });
 
 describe("notification routes", () => {
-  it("covers create, list, update and delete happy paths", async () => {
+  it("covers create, list mine, read, update and delete happy paths", async () => {
     const auth = await makeAuthContext();
 
-    const created = await server.request<{ id: string; message: string }>("/notifications", {
+    const created = await server.request<{ id: string; message: string; type: string }>("/notifications", {
       method: "POST",
       token: auth.mediator.token,
-      body: { message: "Hello", userId: auth.student.id },
+      body: { message: "Hello", title: "Aviso", userId: auth.student.id },
     });
     expect(created.status).toBe(201);
     expect(created.body.message).toBe("Hello");
+    expect(created.body.type).toBe("GENERAL");
 
-    expect((await server.request("/notifications")).status).toBe(200);
+    const studentInbox = await server.request<{ items: Array<{ id: string }> }>("/notifications", {
+      token: auth.student.token,
+    });
+    expect(studentInbox.status).toBe(200);
+    expect(studentInbox.body.items.map((item) => item.id)).toContain(created.body.id);
+
+    const otherInbox = await server.request<{ items: Array<{ id: string }> }>("/notifications", {
+      token: auth.society.token,
+    });
+    expect(otherInbox.body.items.map((item) => item.id)).not.toContain(created.body.id);
+
+    const unread = await server.request<{ count: number }>("/notifications/unread-count", {
+      token: auth.student.token,
+    });
+    expect(unread.body.count).toBe(1);
+
+    expect((await server.request(`/notifications/${created.body.id}/read`, {
+      method: "PATCH",
+      token: auth.society.token,
+    })).status).toBe(404);
+
+    const read = await server.request<{ readAt: string }>(`/notifications/${created.body.id}/read`, {
+      method: "PATCH",
+      token: auth.student.token,
+    });
+    expect(read.status).toBe(200);
+    expect(read.body.readAt).toBeTruthy();
+
+    const readAll = await server.request<{ updated: number }>("/notifications/read-all", {
+      method: "PATCH",
+      token: auth.student.token,
+    });
+    expect(readAll.status).toBe(200);
+    expect(readAll.body.updated).toBe(0);
 
     const updated = await server.request<{ message: string }>(`/notifications/${created.body.id}`, {
       method: "PUT",
@@ -518,6 +596,8 @@ describe("notification routes", () => {
   it("returns auth, role, payload, pagination and missing-record errors", async () => {
     const auth = await makeAuthContext();
 
+    expect((await server.request("/notifications")).status).toBe(401);
+    expect((await server.request("/notifications/unread-count")).status).toBe(401);
     expect((await server.request("/notifications", { method: "POST", body: {} })).status).toBe(401);
     expect((await server.request("/notifications", {
       method: "POST",
@@ -529,7 +609,7 @@ describe("notification routes", () => {
       token: auth.mediator.token,
       body: {},
     })).status).toBe(400);
-    expect((await server.request("/notifications?limit=0")).status).toBe(400);
+    expect((await server.request("/notifications?limit=0", { token: auth.student.token })).status).toBe(400);
     expect((await server.request("/notifications/00000000-0000-0000-0000-000000000000", {
       method: "DELETE",
       token: auth.mediator.token,

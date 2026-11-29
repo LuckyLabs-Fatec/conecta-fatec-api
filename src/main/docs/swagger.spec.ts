@@ -5,12 +5,18 @@ import { swaggerDocument } from "@/main/docs/swagger";
 describe("swagger route security", () => {
   const paths = swaggerDocument.paths;
 
-  it("documents only login, register, health, feedback list and notification list as public", () => {
+  it("documents only login, register, health and feedback list as public", () => {
     expect("security" in paths["/auth/login"].post).toBe(false);
     expect("security" in paths["/auth/register"].post).toBe(false);
     expect("security" in paths["/health"].get).toBe(false);
     expect("security" in paths["/feedbacks"].get).toBe(false);
-    expect("security" in paths["/notifications"].get).toBe(false);
+  });
+
+  it("documents notification inbox routes as authenticated", () => {
+    expect(paths["/notifications"].get.security).toEqual([{ bearerAuth: [] }]);
+    expect(paths["/notifications/unread-count"].get.security).toEqual([{ bearerAuth: [] }]);
+    expect(paths["/notifications/read-all"].patch.security).toEqual([{ bearerAuth: [] }]);
+    expect(paths["/notifications/{id}/read"].patch.security).toEqual([{ bearerAuth: [] }]);
   });
 
   it("documents protected auth mutation routes with bearer auth", () => {

@@ -1,71 +1,72 @@
-import { Notification } from "@/domain/models/Notification";
+import { NotificationType as PrismaNotificationType, PrismaClient } from "@prisma/client";
+
+import { Notification, NotificationType } from "@/domain/models/Notification";
 import {
   CreateNotificationParams,
+  ListUserNotificationsParams,
   NotificationRepository,
   UpdateNotificationParams,
 } from "@/domain/repositories/NotificationRepository";
-import { ListParams, Paginated } from "@/domain/repositories/Pagination";
+import { Paginated } from "@/domain/repositories/Pagination";
 import { getPrismaClient } from "@/infra/database/prisma/client";
 import { getPagination, toPaginated } from "@/infra/repositories/pagination";
 
 type NotificationRecord = {
   id: string;
+  type: PrismaNotificationType;
+  title: string;
   message: string;
+  link: string | null;
+  proposalId: string | null;
+  readAt: Date | null;
   active: boolean;
   createdAt: Date;
   userId: string;
 };
 
-type PrismaClientLike = {
-  notification: {
-    create(args: {
-      data: {
-        message: string;
-        user: { connect: { id: string } };
-      };
-    }): Promise<NotificationRecord>;
-    update(args: {
-      where: { id: string };
-      data: { message?: string; active?: boolean };
-    }): Promise<NotificationRecord>;
-    findMany(args: {
-      skip: number;
-      take: number;
-      orderBy: { createdAt: "desc" };
-      where: { active: boolean };
-    }): Promise<NotificationRecord[]>;
-    count(args: { where: { active: boolean } }): Promise<number>;
-  };
-};
-
 const mapNotification = (notification: NotificationRecord): Notification => ({
   id: notification.id,
+  type: notification.type as NotificationType,
+  title: notification.title,
   message: notification.message,
+  link: notification.link ?? undefined,
+  proposalId: notification.proposalId ?? undefined,
+  readAt: notification.readAt ?? undefined,
   active: notification.active,
   createdAt: notification.createdAt,
   userId: notification.userId,
 });
 
+const toCreateData = (data: CreateNotificationParams) => ({
+  userId: data.userId,
+  message: data.message,
+  title: data.title ?? "",
+  type: (data.type ?? NotificationType.GENERAL) as PrismaNotificationType,
+  link: data.link,
+  proposalId: data.proposalId,
+});
+
 export class PrismaNotificationRepository implements NotificationRepository {
-  constructor(
-    private readonly db: PrismaClientLike = getPrismaClient() as unknown as PrismaClientLike,
-  ) {}
+  constructor(private readonly db: PrismaClient = getPrismaClient()) {}
 
   async create(data: CreateNotificationParams): Promise<Notification> {
-    const notification = await this.db.notification.create({
-      data: {
-        message: data.message,
-        user: { connect: { id: data.userId } },
-      },
-    });
-
+    const notification = await this.db.notification.create({ data: toCreateData(data) });
     return mapNotification(notification);
+  }
+
+  async createMany(data: CreateNotificationParams[]): Promise<number> {
+    if (data.length === 0) {
+      return 0;
+    }
+
+    const result = await this.db.notification.createMany({ data: data.map(toCreateData) });
+    return result.count;
   }
 
   async update(id: string, data: UpdateNotificationParams): Promise<Notification> {
     const notification = await this.db.notification.update({
       where: { id },
-      data: { message: data.message },
+      data: { title: data.title, message: data.message, link: data.link },
     });
 
     return mapNotification(notification);
@@ -78,8 +79,12 @@ export class PrismaNotificationRepository implements NotificationRepository {
     });
   }
 
-  async findPaginated(params: ListParams): Promise<Paginated<Notification>> {
-    const where = { active: true };
+  async findPaginatedByUser(params: ListUserNotificationsParams): Promise<Paginated<Notification>> {
+    const where = {
+      userId: params.userId,
+      active: true,
+      ...(params.unreadOnly ? { readAt: null } : {}),
+    };
 
     const [totalItems, notifications] = await Promise.all([
       this.db.notification.count({ where }),
@@ -91,5 +96,41 @@ export class PrismaNotificationRepository implements NotificationRepository {
     ]);
 
     return toPaginated(notifications.map(mapNotification), params, totalItems);
+  }
+
+  async countUnreadByUser(userId: string): Promise<number> {
+    return this.db.notification.count({
+      where: { userId, active: true, readAt: null },
+    });
+  }
+
+  async markAsRead(id: string, userId: string): Promise<Notification | null> {
+    const notification = await this.db.notification.findFirst({
+      where: { id, userId, active: true },
+    });
+
+    if (!notification) {
+      return null;
+    }
+
+    if (notification.readAt) {
+      return mapNotification(notification);
+    }
+
+    const updated = await this.db.notification.update({
+      where: { id },
+      data: { readAt: new Date() },
+    });
+
+    return mapNotification(updated);
+  }
+
+  async markAllAsRead(userId: string): Promise<number> {
+    const result = await this.db.notification.updateMany({
+      where: { userId, active: true, readAt: null },
+      data: { readAt: new Date() },
+    });
+
+    return result.count;
   }
 }

@@ -61,6 +61,12 @@ export class InMemoryUserRepository implements UserRepository {
     return this.update(id, { active: false });
   }
 
+  async findActiveIdsByRoles(roles: UserRole[]): Promise<string[]> {
+    return this.users
+      .filter((user) => user.active !== false && roles.includes(user.role))
+      .map((user) => user.id);
+  }
+
   async insert(user: UserFixture) {
     this.users.push({
       ...user,

@@ -2,9 +2,12 @@ import { AnthropicProposalClassifier } from "@/infra/classifiers/AnthropicPropos
 import { PrismaCourseRepository } from "@/infra/repositories/PrismaCourseRepository";
 import { PrismaProposalRepository } from "@/infra/repositories/PrismaProposalRepository";
 import { ClassifyProposal } from "@/domain/usecases/proposal/ClassifyProposal";
+import { ProposalNotFoundError } from "@/domain/errors/ProposalNotFoundError";
+import { makeProposalNotifier } from "@/main/factories/makeProposalNotifier";
 import {
   ClassifyProposalContract,
   CreateProposalRequest,
+  UpdateProposalContext,
   UpdateProposalRequest,
   ProposalController,
   ProposalResponse,
@@ -15,6 +18,7 @@ export function makeProposalController(): ProposalController {
   const courseRepository = new PrismaCourseRepository();
   const classifier = new AnthropicProposalClassifier();
   const classifyProposalUseCase = new ClassifyProposal(proposalRepository, courseRepository, classifier);
+  const notifier = makeProposalNotifier();
 
   return new ProposalController(
     {
@@ -30,6 +34,8 @@ export function makeProposalController(): ProposalController {
           optionalContactPhoneIsWhats: data.optionalContactPhoneIsWhats,
           optionalContactEmail: data.optionalContactEmail,
         });
+
+        await notifier.proposalSubmitted(createdProposal);
 
         return {
           id: createdProposal.id,
@@ -69,7 +75,13 @@ export function makeProposalController(): ProposalController {
       },
     },
     {
-      async execute(id: string, data: UpdateProposalRequest) {
+      async execute(id: string, data: UpdateProposalRequest, context: UpdateProposalContext = {}) {
+        const currentProposal = await proposalRepository.findById(id);
+
+        if (!currentProposal) {
+          throw new ProposalNotFoundError();
+        }
+
         const updatedProposal = await proposalRepository.update(id, {
           title: data.title,
           description: data.description,
@@ -80,6 +92,8 @@ export function makeProposalController(): ProposalController {
           optionalContactPhoneIsWhats: data.optionalContactPhoneIsWhats,
           optionalContactEmail: data.optionalContactEmail,
         });
+
+        await notifier.proposalStatusChanged(updatedProposal, currentProposal.status, context);
 
         return {
           id: updatedProposal.id,

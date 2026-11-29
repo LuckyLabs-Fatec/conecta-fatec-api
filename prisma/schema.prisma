@@ -24,6 +24,15 @@ enum ProposalStatus {
   @@map("proposal_status")
 }
 
+enum NotificationType {
+  PROPOSAL_SUBMITTED
+  PROPOSAL_STATUS_CHANGED
+  PROPOSAL_CONVERTED_TO_PROJECT
+  GENERAL
+
+  @@map("notification_type")
+}
+
 enum ProjectStatus {
   IN_DEVELOPMENT
   PENDING
@@ -71,6 +80,7 @@ model Proposal {
   createdBy                   User           @relation(fields: [createdByUserId], references: [id])
   suggestedCourse             Course?        @relation("ProposalSuggestedCourse", fields: [suggestedCourseId], references: [id])
   projects                    Project[]
+  notifications               Notification[]
   createdAt                   DateTime       @default(now()) @map("created_at")
   updatedAt                   DateTime       @updatedAt @map("updated_at")
 
@@ -78,13 +88,20 @@ model Proposal {
 }
 
 model Notification {
-  id        String   @id @default(uuid()) @map("id") @db.Uuid
-  message   String   @map("message") @db.Text
-  active    Boolean  @default(true) @map("active")
-  createdAt DateTime @default(now()) @map("created_at")
-  userId    String   @map("user_id") @db.Uuid
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id         String           @id @default(uuid()) @map("id") @db.Uuid
+  type       NotificationType @default(GENERAL) @map("type")
+  title      String           @default("") @map("title") @db.VarChar(255)
+  message    String           @map("message") @db.Text
+  link       String?          @map("link") @db.VarChar(2048)
+  readAt     DateTime?        @map("read_at")
+  active     Boolean          @default(true) @map("active")
+  createdAt  DateTime         @default(now()) @map("created_at")
+  userId     String           @map("user_id") @db.Uuid
+  proposalId String?          @map("proposal_id") @db.Uuid
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  proposal   Proposal?        @relation(fields: [proposalId], references: [id], onDelete: Cascade)
 
+  @@index([userId, active, readAt])
   @@map("notifications")
 }
 

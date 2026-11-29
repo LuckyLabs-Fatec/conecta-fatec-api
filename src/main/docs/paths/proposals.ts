@@ -217,7 +217,7 @@ export const proposalPaths = {
     put: {
       tags: ["Proposals"],
       summary: "Atualiza uma proposta existente",
-      description: "Requer autenticação via JWT, sem role mínima.",
+      description: "Requer autenticação via JWT. Alterar `status` exige role MEDIATOR ou ADMIN (403 caso contrário). Mudanças de status e `mediatorNotes` geram notificação para o autor.",
       security: [{ bearerAuth: [] }],
       parameters: [
         {

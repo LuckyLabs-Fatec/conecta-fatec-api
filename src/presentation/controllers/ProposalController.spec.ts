@@ -604,6 +604,85 @@ describe("ProposalController", () => {
     expect(updateProposalMock.execute).not.toHaveBeenCalled();
   });
 
+  it("should return 403 when a non-mediator tries to change the proposal status", async () => {
+    const req = {
+      params: { id: faker.string.uuid() },
+      body: { status: ProposalStatus.APPROVED },
+      auth: { userId: faker.string.uuid(), role: UserRole.SOCIETY },
+    } as unknown as Request;
+
+    const res = {
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
+    } as unknown as Response;
+
+    await proposalController.update(req, res);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(updateProposalMock.execute).not.toHaveBeenCalled();
+  });
+
+  it("should forward the actor and mediator note when a mediator changes the status", async () => {
+    const proposalId = faker.string.uuid();
+    const mediatorId = faker.string.uuid();
+    const req = {
+      params: { id: proposalId },
+      body: { status: ProposalStatus.REJECTED, mediatorNotes: "Fora do escopo" },
+      auth: { userId: mediatorId, role: UserRole.MEDIATOR },
+    } as unknown as Request;
+
+    const res = {
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
+    } as unknown as Response;
+
+    vi.mocked(updateProposalMock.execute).mockResolvedValue({
+      id: proposalId,
+      title: "Proposal",
+      description: "Description",
+      submissionDate: new Date(),
+      status: ProposalStatus.REJECTED,
+      attachments: Buffer.from(""),
+      optionalContactPhoneIsWhats: false,
+      active: true,
+      user: { id: faker.string.uuid(), email: faker.internet.email(), role: UserRole.SOCIETY },
+    });
+
+    await proposalController.update(req, res);
+
+    expect(updateProposalMock.execute).toHaveBeenCalledWith(
+      proposalId,
+      { status: ProposalStatus.REJECTED },
+      { actorId: mediatorId, note: "Fora do escopo" },
+    );
+    expect(res.status).toHaveBeenCalledWith(200);
+  });
+
+  it("should drop mediatorNotes sent by non-mediators", async () => {
+    const proposalId = faker.string.uuid();
+    const userId = faker.string.uuid();
+    const req = {
+      params: { id: proposalId },
+      body: { title: "New title", mediatorNotes: "spoofed" },
+      auth: { userId, role: UserRole.SOCIETY },
+    } as unknown as Request;
+
+    const res = {
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
+    } as unknown as Response;
+
+    vi.mocked(updateProposalMock.execute).mockRejectedValue(new Error("stop"));
+
+    await proposalController.update(req, res);
+
+    expect(updateProposalMock.execute).toHaveBeenCalledWith(
+      proposalId,
+      { title: "New title" },
+      { actorId: userId, note: undefined },
+    );
+  });
+
   it("should return 401 when list mine is called without authenticated user id", async () => {
     const req = {
       body: {},

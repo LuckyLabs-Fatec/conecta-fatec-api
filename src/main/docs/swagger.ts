@@ -310,6 +310,11 @@ const swaggerDocument = {
             type: "string",
             example: "IN_REVIEW",
           },
+          mediatorNotes: {
+            type: "string",
+            description: "Mensagem do mediador ao autor. Enviada na notificação; ignorada se o usuário não for MEDIATOR/ADMIN.",
+            example: "Ótima ideia! Encaminhamos para o curso de ADS.",
+          },
           attachments: {
             type: "string",
             format: "byte",
@@ -606,24 +611,37 @@ const swaggerDocument = {
         type: "object",
         properties: {
           id: { type: "string", format: "uuid" },
-          message: { type: "string", example: "Your proposal was received." },
+          type: {
+            type: "string",
+            enum: ["PROPOSAL_SUBMITTED", "PROPOSAL_STATUS_CHANGED", "PROPOSAL_CONVERTED_TO_PROJECT", "GENERAL"],
+          },
+          title: { type: "string", example: "Proposta aprovada" },
+          message: { type: "string", example: "Sua proposta \"Horta comunitária\" foi aprovada." },
+          link: { type: "string", nullable: true, example: "/minhas-propostas" },
+          proposalId: { type: "string", format: "uuid", nullable: true },
+          readAt: { type: "string", format: "date-time", nullable: true },
+          active: { type: "boolean" },
           createdAt: { type: "string", format: "date-time" },
           userId: { type: "string", format: "uuid" },
         },
-        required: ["id", "message", "createdAt", "userId"],
+        required: ["id", "type", "title", "message", "active", "createdAt", "userId"],
       },
       CreateNotificationRequest: {
         type: "object",
         properties: {
-          message: { type: "string", example: "Your proposal was received." },
           userId: { type: "string", format: "uuid" },
+          title: { type: "string", example: "Aviso" },
+          message: { type: "string", example: "Reunião com os grupos na sexta-feira." },
+          link: { type: "string", example: "/acompanhar-projetos" },
         },
         required: ["message", "userId"],
       },
       UpdateNotificationRequest: {
         type: "object",
         properties: {
-          message: { type: "string", example: "Your proposal was received." },
+          title: { type: "string" },
+          message: { type: "string" },
+          link: { type: "string" },
         },
       },
       ProjectStudent: {

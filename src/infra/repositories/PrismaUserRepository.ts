@@ -59,6 +59,19 @@ export class PrismaUserRepository implements UserRepository {
     };
   }
 
+  async findActiveIdsByRoles(roles: UserRole[]): Promise<string[]> {
+    if (roles.length === 0) {
+      return [];
+    }
+
+    const users = await this.db.user.findMany({
+      where: { active: true, role: { in: roles as PrismaUserRole[] } },
+      select: { id: true },
+    });
+
+    return users.map((user) => user.id);
+  }
+
   async update(id: string, data: UpdateUserParams): Promise<User> {
     const updatedUser = await this.db.user.update({
       where: { id },

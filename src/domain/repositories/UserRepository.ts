@@ -20,4 +20,5 @@ export interface UserRepository {
   create(data: CreateUserParams): Promise<User>;
   update(id: string, data: UpdateUserParams): Promise<User>;
   softDelete(id: string): Promise<User>;
+  findActiveIdsByRoles(roles: UserRole[]): Promise<string[]>;
 }

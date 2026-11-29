@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 
+import { ForbiddenError } from "@/domain/errors/ForbiddenError";
 import { InvalidProposalPayloadError } from "@/domain/errors/InvalidProposalPayloadError";
 import { isProposalStatus, ProposalStatus } from "@/domain/models/Status";
 import { UserRole } from "@/domain/models/User";
@@ -59,9 +60,18 @@ export type CreateProposalContract = {
   execute(data: CreateProposalRequest): Promise<ProposalResponse>;
 };
 
-export type UpdateProposalContract = {
-  execute(id: string, data: UpdateProposalRequest): Promise<ProposalResponse>;
+export type UpdateProposalContext = {
+  /** Authenticated user performing the update. */
+  actorId?: string;
+  /** Message from the mediator to the proposal author (sent as `mediatorNotes`). */
+  note?: string;
 };
+
+export type UpdateProposalContract = {
+  execute(id: string, data: UpdateProposalRequest, context?: UpdateProposalContext): Promise<ProposalResponse>;
+};
+
+const STATUS_CHANGE_ROLES: UserRole[] = [UserRole.MEDIATOR, UserRole.ADMIN];
 
 export type DeleteProposalContract = {
   execute(id: string): Promise<void>;
@@ -234,7 +244,9 @@ export class ProposalController {
       optionalContactPhone,
       optionalContactPhoneIsWhats,
       optionalContactEmail,
+      mediatorNotes,
     } = req.body ?? {};
+    const authenticatedUser = getAuthenticatedUser(req);
 
     try {
       const proposalId = this.getIdParam(req);
@@ -267,6 +279,9 @@ export class ProposalController {
         if (!isProposalStatus(status)) {
           throw new InvalidProposalPayloadError("Invalid proposal status");
         }
+        if (authenticatedUser && !STATUS_CHANGE_ROLES.includes(authenticatedUser.role)) {
+          throw new ForbiddenError("Only mediators can change the proposal status");
+        }
         updateData.status = status;
       }
 
@@ -286,7 +301,16 @@ export class ProposalController {
         updateData.optionalContactEmail = optionalContactEmail;
       }
 
-      const proposal = await this.updateProposal.execute(proposalId, updateData);
+      if (mediatorNotes !== undefined && mediatorNotes !== null && typeof mediatorNotes !== "string") {
+        throw new InvalidProposalPayloadError("mediatorNotes must be a string");
+      }
+
+      const canSendNote = !authenticatedUser || STATUS_CHANGE_ROLES.includes(authenticatedUser.role);
+
+      const proposal = await this.updateProposal.execute(proposalId, updateData, {
+        actorId: authenticatedUser?.userId,
+        note: canSendNote ? (mediatorNotes ?? undefined) : undefined,
+      });
       res.status(200).json(this.serializeProposal(proposal));
     } catch (error: unknown) {
       const statusCode = HttpErrorMapper.getStatusCode(error);
