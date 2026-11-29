@@ -151,4 +151,39 @@ describe("ProposalNotifier", () => {
       );
     });
   });
+
+  describe("projectCompleted", () => {
+    it("points the author to the showcase when the project was published", async () => {
+      await notifier.projectCompleted(makeProposal(), { id: "project-1", title: "Horta Fatec", publishToCommunity: true });
+
+      expect(notificationRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: "author-1",
+          type: NotificationType.PROJECT_COMPLETED,
+          link: NOTIFICATION_LINKS.showcase,
+          message: expect.stringContaining("vitrine da comunidade"),
+        }),
+      );
+    });
+
+    it("points the author to their proposals when the project is private", async () => {
+      await notifier.projectCompleted(makeProposal(), { id: "project-1", title: "Horta Fatec", publishToCommunity: false });
+
+      expect(notificationRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          link: NOTIFICATION_LINKS.authorProposals,
+          message: expect.not.stringContaining("vitrine"),
+        }),
+      );
+    });
+
+    it("swallows repository failures", async () => {
+      vi.mocked(notificationRepository.create).mockRejectedValueOnce(new Error("db down"));
+
+      await expect(
+        notifier.projectCompleted(makeProposal(), { id: "project-1", title: "Horta Fatec" }),
+      ).resolves.toBeUndefined();
+      expect(logger.error).toHaveBeenCalled();
+    });
+  });
 });

@@ -49,6 +49,16 @@ type ListProjectsContract = {
   execute(params: { page: number; limit: number }): Promise<Paginated<Project>>;
 };
 
+/**
+ * A project can only become COMPLETED through POST /projects/:id/complete,
+ * which enforces the mandatory closing texts.
+ */
+function ensureNotCompletingDirectly(status: ProjectStatus | undefined): void {
+  if (status === ProjectStatus.COMPLETED) {
+    throw new InvalidPayloadError("Use POST /projects/:id/complete para concluir um projeto");
+  }
+}
+
 export class ProjectController {
   constructor(
     private readonly createProject: CreateProjectContract,
@@ -75,6 +85,8 @@ export class ProjectController {
       if (!isProjectStatus(status)) {
         throw new InvalidPayloadError("Invalid project status");
       }
+
+      ensureNotCompletingDirectly(status);
 
       const project = await this.createProject.execute({
         title,
@@ -117,6 +129,8 @@ export class ProjectController {
       if (status !== undefined && !isProjectStatus(status)) {
         throw new InvalidPayloadError("Invalid project status");
       }
+
+      ensureNotCompletingDirectly(status);
 
       const project = await this.updateProject.execute(id, {
         title,

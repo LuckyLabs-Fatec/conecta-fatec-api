@@ -14,6 +14,7 @@ export type NotifiableProposal = {
 export type NotifiableProject = {
   id: string;
   title: string;
+  publishToCommunity?: boolean;
 };
 
 export type ProposalStatusChangeContext = {
@@ -29,6 +30,7 @@ type Logger = Pick<Console, "error">;
 export const NOTIFICATION_LINKS = {
   mediatorProposals: "/acompanhar-projetos",
   authorProposals: "/minhas-propostas",
+  showcase: "/vitrine",
 } as const;
 
 const STATUS_TITLES: Record<ProposalStatus, string> = {
@@ -118,6 +120,22 @@ export class ProposalNotifier {
         title: "Sua proposta virou um projeto",
         message: `A proposta "${proposal.title}" foi transformada no projeto "${project.title}" e será desenvolvida por estudantes da Fatec.`,
         link: NOTIFICATION_LINKS.authorProposals,
+        proposalId: proposal.id,
+      });
+    });
+  }
+
+  async projectCompleted(proposal: NotifiableProposal, project: NotifiableProject): Promise<void> {
+    await this.safely("projectCompleted", async () => {
+      const published = project.publishToCommunity === true;
+      const summary = `O projeto "${project.title}", criado a partir da sua proposta "${proposal.title}", foi concluído`;
+
+      await this.notificationRepository.create({
+        userId: proposal.user.id,
+        type: NotificationType.PROJECT_COMPLETED,
+        title: "Projeto concluído",
+        message: published ? `${summary} e está na vitrine da comunidade.` : `${summary}.`,
+        link: published ? NOTIFICATION_LINKS.showcase : NOTIFICATION_LINKS.authorProposals,
         proposalId: proposal.id,
       });
     });

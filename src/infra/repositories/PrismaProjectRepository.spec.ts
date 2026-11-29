@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { PrismaProjectRepository } from "./PrismaProjectRepository";
 
-import { ProjectStatus } from "@/domain/models/Status";
+import { ProjectFileKind } from "@/domain/models/ProjectFile";
+import { ProjectOutcome, ProjectStatus } from "@/domain/models/Status";
 
 describe("PrismaProjectRepository", () => {
   it("should create and return mapped project", async () => {
@@ -20,9 +21,7 @@ describe("PrismaProjectRepository", () => {
       selectedFeedbackId: null,
     });
 
-    const sut = new PrismaProjectRepository({
-      project: { create, findMany: vi.fn(), count: vi.fn(), update: vi.fn() },
-    });
+    const sut = new PrismaProjectRepository(makeDb({ create, findMany: vi.fn(), count: vi.fn(), update: vi.fn() }));
 
     const project = await sut.create({
       title: "Campus Mobility Platform",
@@ -56,6 +55,7 @@ describe("PrismaProjectRepository", () => {
       courseId: "course-id",
       proposalId: "proposal-id",
       selectedFeedbackId: undefined,
+      publishToCommunity: false,
     });
   });
 
@@ -74,9 +74,7 @@ describe("PrismaProjectRepository", () => {
       selectedFeedbackId: "feedback-id",
     });
 
-    const sut = new PrismaProjectRepository({
-      project: { create, findMany: vi.fn(), count: vi.fn(), update: vi.fn() },
-    });
+    const sut = new PrismaProjectRepository(makeDb({ create, findMany: vi.fn(), count: vi.fn(), update: vi.fn() }));
 
     const project = await sut.create({
       title: "Campus Mobility Platform",
@@ -134,9 +132,7 @@ describe("PrismaProjectRepository", () => {
     const findMany = vi.fn().mockResolvedValue(projects);
     const count = vi.fn().mockResolvedValue(2);
 
-    const sut = new PrismaProjectRepository({
-      project: { create: vi.fn(), findMany, count, update: vi.fn() },
-    });
+    const sut = new PrismaProjectRepository(makeDb({ create: vi.fn(), findMany, count, update: vi.fn() }));
 
     const result = await sut.findPaginated({ page: 1, limit: 10 });
 
@@ -172,9 +168,7 @@ describe("PrismaProjectRepository", () => {
     const findMany = vi.fn().mockResolvedValue(projects);
     const count = vi.fn().mockResolvedValue(15);
 
-    const sut = new PrismaProjectRepository({
-      project: { create: vi.fn(), findMany, count, update: vi.fn() },
-    });
+    const sut = new PrismaProjectRepository(makeDb({ create: vi.fn(), findMany, count, update: vi.fn() }));
 
     const result = await sut.findPaginated({ page: 2, limit: 10 });
 
@@ -209,9 +203,7 @@ describe("PrismaProjectRepository", () => {
     const findMany = vi.fn().mockResolvedValue(projects);
     const count = vi.fn().mockResolvedValue(1);
 
-    const sut = new PrismaProjectRepository({
-      project: { create: vi.fn(), findMany, count, update: vi.fn() },
-    });
+    const sut = new PrismaProjectRepository(makeDb({ create: vi.fn(), findMany, count, update: vi.fn() }));
 
     const result = await sut.findPaginated({ page: 1, limit: 10 });
 
@@ -226,6 +218,151 @@ describe("PrismaProjectRepository", () => {
       courseId: "course-id",
       proposalId: "proposal-id-4",
       selectedFeedbackId: undefined,
+      publishToCommunity: false,
+    });
+  });
+
+  describe("project completion", () => {
+    const completedAt = new Date("2026-11-29T12:00:00.000Z");
+    const completedRecord = {
+      id: "project-id",
+      title: "Horta",
+      description: "Horta comunitária",
+      deadline: null,
+      status: ProjectStatus.COMPLETED,
+      attachments: null,
+      active: true,
+      courseId: "course-id",
+      proposalId: "proposal-id",
+      selectedFeedbackId: null,
+      completionSummary: "summary",
+      technicalDetails: "details",
+      outcome: ProjectOutcome.SUCCESS,
+      publishToCommunity: true,
+      completedAt,
+    };
+
+    it("updates the project and stores the files inside a transaction", async () => {
+      const txUpdate = vi.fn().mockResolvedValue(completedRecord);
+      const createMany = vi.fn();
+      const $transaction = vi.fn((fn: (tx: unknown) => Promise<unknown>) =>
+        fn({ project: { update: txUpdate }, projectFile: { createMany } }),
+      );
+      const sut = new PrismaProjectRepository(makeDb({}, { $transaction }));
+      const data = Buffer.from([0x25, 0x50, 0x44, 0x46]);
+
+      const project = await sut.complete("project-id", {
+        completionSummary: "summary",
+        technicalDetails: "details",
+        outcome: ProjectOutcome.SUCCESS,
+        publishToCommunity: true,
+        completedAt,
+        files: [{ kind: ProjectFileKind.REPORT, fileName: "r.pdf", mimeType: "application/pdf", data }],
+      });
+
+      expect(txUpdate).toHaveBeenCalledWith({
+        where: { id: "project-id" },
+        data: {
+          status: ProjectStatus.COMPLETED,
+          completionSummary: "summary",
+          technicalDetails: "details",
+          outcome: ProjectOutcome.SUCCESS,
+          publishToCommunity: true,
+          completedAt,
+        },
+      });
+      expect(createMany).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            projectId: "project-id",
+            kind: ProjectFileKind.REPORT,
+            fileName: "r.pdf",
+            mimeType: "application/pdf",
+            size: 4,
+          }),
+        ],
+      });
+      expect(project).toMatchObject({ status: ProjectStatus.COMPLETED, outcome: ProjectOutcome.SUCCESS, completedAt });
+    });
+
+    it("skips the file insert when no files are sent", async () => {
+      const createMany = vi.fn();
+      const $transaction = vi.fn((fn: (tx: unknown) => Promise<unknown>) =>
+        fn({ project: { update: vi.fn().mockResolvedValue(completedRecord) }, projectFile: { createMany } }),
+      );
+      const sut = new PrismaProjectRepository(makeDb({}, { $transaction }));
+
+      await sut.complete("project-id", {
+        completionSummary: "summary",
+        technicalDetails: "details",
+        outcome: ProjectOutcome.UNSUCCESSFUL,
+        publishToCommunity: false,
+        completedAt,
+        files: [],
+      });
+
+      expect(createMany).not.toHaveBeenCalled();
+    });
+
+    it("lists only published completed projects in the showcase", async () => {
+      const findMany = vi.fn().mockResolvedValue([
+        { ...completedRecord, course: { name: "ADS" }, files: [] },
+      ]);
+      const count = vi.fn().mockResolvedValue(1);
+      const sut = new PrismaProjectRepository(makeDb({ findMany, count }));
+
+      const result = await sut.findShowcasePaginated({ page: 1, limit: 10 });
+
+      const where = { active: true, status: ProjectStatus.COMPLETED, publishToCommunity: true };
+      expect(count).toHaveBeenCalledWith({ where });
+      expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where, orderBy: { completedAt: "desc" } }));
+      expect(result.items[0]).toMatchObject({ id: "project-id", courseName: "ADS", outcome: ProjectOutcome.SUCCESS });
+    });
+
+    it("checks whether a student is assigned to the project", async () => {
+      const count = vi.fn().mockResolvedValue(1);
+      const sut = new PrismaProjectRepository(makeDb({}, { projectStudent: { count } }));
+
+      await expect(sut.isStudentAssigned("project-id", "user-id")).resolves.toBe(true);
+      expect(count).toHaveBeenCalledWith({ where: { projectId: "project-id", userId: "user-id", active: true } });
+    });
+
+    it("returns the file content scoped to the project", async () => {
+      const findFirst = vi.fn().mockResolvedValue({
+        id: "file-id",
+        projectId: "project-id",
+        kind: ProjectFileKind.PHOTO,
+        fileName: "a.png",
+        mimeType: "image/png",
+        size: 2,
+        createdAt: completedAt,
+        data: new Uint8Array([1, 2]),
+      });
+      const sut = new PrismaProjectRepository(makeDb({}, { projectFile: { findFirst } }));
+
+      const file = await sut.findFile("project-id", "file-id");
+
+      expect(findFirst).toHaveBeenCalledWith({ where: { id: "file-id", projectId: "project-id" } });
+      expect(file?.data).toEqual(Buffer.from([1, 2]));
     });
   });
 });
+
+type ProjectDbParam = ConstructorParameters<typeof PrismaProjectRepository>[0];
+
+function makeDb(project: Record<string, unknown>, extra: Record<string, unknown> = {}): ProjectDbParam {
+  return {
+    project: {
+      create: vi.fn(),
+      update: vi.fn(),
+      findMany: vi.fn(),
+      count: vi.fn(),
+      findUnique: vi.fn(),
+      ...project,
+    },
+    projectStudent: { count: vi.fn() },
+    projectFile: { findFirst: vi.fn() },
+    $transaction: vi.fn(),
+    ...extra,
+  } as unknown as ProjectDbParam;
+}
