@@ -42,6 +42,7 @@ describe("GetProjectFile", () => {
       delete: vi.fn(),
       findPaginated: vi.fn(),
       findById: vi.fn().mockResolvedValue(makeProject()),
+      findActiveByProposalId: vi.fn().mockResolvedValue(null),
       complete: vi.fn(),
       isStudentAssigned: vi.fn(),
       findShowcasePaginated: vi.fn(),

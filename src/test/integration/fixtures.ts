@@ -53,7 +53,10 @@ export async function createCourse() {
   });
 }
 
-export async function createProposal(createdByUserId?: string) {
+export async function createProposal(
+  createdByUserId?: string,
+  status: ProposalStatus = ProposalStatus.IN_REVIEW,
+) {
   const user = createdByUserId ? undefined : await createUser(UserRole.SOCIETY);
 
   return prisma.proposal.create({
@@ -61,7 +64,7 @@ export async function createProposal(createdByUserId?: string) {
       title: `Proposal ${sequence + 1}`,
       description: "Proposal description",
       submissionDate: new Date("2026-05-20T12:00:00.000Z"),
-      status: ProposalStatus.IN_REVIEW,
+      status,
       attachments: Buffer.from("proposal-file"),
       optionalContactPhone: "11888888888",
       optionalContactPhoneIsWhats: false,

@@ -4,7 +4,7 @@ import {
   ProjectStatus as PrismaProjectStatus,
 } from "@prisma/client";
 
-import { Project, ShowcaseProject } from "@/domain/models/Project";
+import { Project, ProjectMember, ShowcaseProject } from "@/domain/models/Project";
 import { ProjectFile, ProjectFileContent, ProjectFileKind } from "@/domain/models/ProjectFile";
 import { ProjectOutcome, ProjectStatus } from "@/domain/models/Status";
 import {
@@ -33,6 +33,11 @@ type ProjectRecord = {
   outcome?: PrismaProjectOutcome | null;
   publishToCommunity?: boolean;
   completedAt?: Date | null;
+  course?: { name: string };
+  students?: Array<{
+    groupName: string | null;
+    user: { id: string; name: string | null; email: string };
+  }>;
 };
 
 type ProjectFileRecord = {
@@ -61,6 +66,18 @@ const FILE_METADATA_SELECT = {
   mimeType: true,
   size: true,
   createdAt: true,
+} as const;
+
+/** Course name and assigned students, shown on the projects dashboard. */
+const PROJECT_LIST_INCLUDE = {
+  course: { select: { name: true } },
+  students: {
+    where: { active: true },
+    select: {
+      groupName: true,
+      user: { select: { id: true, name: true, email: true } },
+    },
+  },
 } as const;
 
 type ShowcaseWhere = {
@@ -124,11 +141,16 @@ type PrismaClientLike = {
       take: number;
       orderBy: { deadline: "desc" } | { completedAt: "desc" };
       where: { active: boolean } | ShowcaseWhere;
-      include?: {
-        course: { select: { name: true } };
-        files: { select: typeof FILE_METADATA_SELECT; orderBy: { createdAt: "asc" } };
-      };
+      include?:
+        | typeof PROJECT_LIST_INCLUDE
+        | {
+          course: { select: { name: true } };
+          files: { select: typeof FILE_METADATA_SELECT; orderBy: { createdAt: "asc" } };
+        };
     }): Promise<ProjectRecord[]>;
+    findFirst(args: {
+      where: { proposalId: string; active: true };
+    }): Promise<ProjectRecord | null>;
     count(args: { where: { active: boolean } | ShowcaseWhere }): Promise<number>;
     findUnique(args: { where: { id: string } }): Promise<ProjectRecord | null>;
   };
@@ -157,6 +179,15 @@ const mapProject = (project: ProjectRecord): Project => ({
   outcome: (project.outcome as ProjectOutcome | null | undefined) ?? undefined,
   publishToCommunity: project.publishToCommunity ?? false,
   completedAt: project.completedAt ?? undefined,
+  courseName: project.course?.name,
+  students: project.students?.map(
+    (student): ProjectMember => ({
+      userId: student.user.id,
+      name: student.user.name ?? undefined,
+      email: student.user.email,
+      groupName: student.groupName ?? undefined,
+    }),
+  ),
 });
 
 const mapFile = (file: ProjectFileRecord): ProjectFile => ({
@@ -248,6 +279,7 @@ export class PrismaProjectRepository implements ProjectRepository {
         ...getPagination(params),
         orderBy: { deadline: "desc" },
         where,
+        include: PROJECT_LIST_INCLUDE,
       }),
     ]);
 
@@ -256,6 +288,12 @@ export class PrismaProjectRepository implements ProjectRepository {
 
   async findById(id: string): Promise<Project | null> {
     const project = await this.db.project.findUnique({ where: { id } });
+
+    return project ? mapProject(project) : null;
+  }
+
+  async findActiveByProposalId(proposalId: string): Promise<Project | null> {
+    const project = await this.db.project.findFirst({ where: { proposalId, active: true } });
 
     return project ? mapProject(project) : null;
   }

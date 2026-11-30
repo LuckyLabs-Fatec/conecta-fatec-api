@@ -50,6 +50,7 @@ describe("CompleteProject", () => {
       delete: vi.fn(),
       findPaginated: vi.fn(),
       findById: vi.fn().mockResolvedValue(makeProject()),
+      findActiveByProposalId: vi.fn().mockResolvedValue(null),
       complete: vi.fn().mockImplementation(async (_id, data) =>
         makeProject({ status: ProjectStatus.COMPLETED, ...data }),
       ),

@@ -1,3 +1,4 @@
+import { CreateProjectFromProposal } from "@/domain/usecases/project/CreateProjectFromProposal";
 import { makeProposalNotifier } from "@/main/factories/makeProposalNotifier";
 import { PrismaProjectRepository } from "@/infra/repositories/PrismaProjectRepository";
 import { PrismaProposalRepository } from "@/infra/repositories/PrismaProposalRepository";
@@ -6,21 +7,14 @@ import { ProjectController } from "@/presentation/controllers/ProjectController"
 export function makeProjectController(): ProjectController {
   const projectRepository = new PrismaProjectRepository();
   const proposalRepository = new PrismaProposalRepository();
-  const notifier = makeProposalNotifier();
+  const createProjectFromProposal = new CreateProjectFromProposal(
+    projectRepository,
+    proposalRepository,
+    makeProposalNotifier(),
+  );
 
   return new ProjectController(
-    {
-      async execute(data) {
-        const project = await projectRepository.create(data);
-        const proposal = await proposalRepository.findById(project.proposalId).catch(() => null);
-
-        if (proposal) {
-          await notifier.proposalConvertedToProject(proposal, project);
-        }
-
-        return project;
-      },
-    },
+    createProjectFromProposal,
     {
       execute: (params) => projectRepository.findPaginated(params),
     },

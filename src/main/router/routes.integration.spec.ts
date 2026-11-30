@@ -406,7 +406,7 @@ describe("project routes", () => {
   it("covers create, list, update and delete happy paths", async () => {
     const auth = await makeAuthContext();
     const course = await createCourse();
-    const proposal = await createProposal(auth.society.id);
+    const proposal = await createProposal(auth.society.id, ProposalStatus.APPROVED);
 
     const created = await server.request<{ id: string; title: string }>("/projects", {
       method: "POST",
@@ -424,15 +424,27 @@ describe("project routes", () => {
     expect(created.status).toBe(201);
     expect(created.body.title).toBe("Project");
 
+    // A proposal opens at most one project and is then frozen.
+    expect((await server.request("/projects", {
+      method: "POST",
+      token: auth.mediator.token,
+      body: { courseId: course.id, proposalId: proposal.id },
+    })).status).toBe(409);
+    expect((await server.request(`/proposals/${proposal.id}`, {
+      method: "PUT",
+      token: auth.mediator.token,
+      body: { status: ProposalStatus.REJECTED },
+    })).status).toBe(409);
+
     expect((await server.request("/projects", { token: auth.student.token })).status).toBe(200);
 
     const updated = await server.request<{ status: string }>(`/projects/${created.body.id}`, {
       method: "PUT",
       token: auth.mediator.token,
-      body: { status: ProjectStatus.COMPLETED },
+      body: { status: ProjectStatus.IN_DEVELOPMENT },
     });
     expect(updated.status).toBe(200);
-    expect(updated.body.status).toBe(ProjectStatus.COMPLETED);
+    expect(updated.body.status).toBe(ProjectStatus.IN_DEVELOPMENT);
 
     expect((await server.request(`/projects/${created.body.id}`, {
       method: "DELETE",

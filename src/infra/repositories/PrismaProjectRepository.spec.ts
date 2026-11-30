@@ -142,6 +142,7 @@ describe("PrismaProjectRepository", () => {
       take: 10,
       orderBy: { deadline: "desc" },
       where: { active: true },
+      include: expect.objectContaining({ course: { select: { name: true } } }),
     });
     expect(result.items).toHaveLength(2);
     expect(result.page).toBe(1);
@@ -177,6 +178,7 @@ describe("PrismaProjectRepository", () => {
       take: 10,
       orderBy: { deadline: "desc" },
       where: { active: true },
+      include: expect.objectContaining({ course: { select: { name: true } } }),
     });
     expect(result.items).toHaveLength(1);
     expect(result.page).toBe(2);

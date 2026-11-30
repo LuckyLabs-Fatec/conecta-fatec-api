@@ -12,10 +12,13 @@ import {
 import { HttpErrorMapper } from "@/presentation/mappers/HttpErrorMapper";
 
 export type CreateProjectRequest = {
-  title: string;
-  description: string;
+  /** Defaults to the proposal title. */
+  title?: string;
+  /** Defaults to the proposal description. */
+  description?: string;
   deadline?: Date;
-  status: ProjectStatus;
+  /** Defaults to PENDING. */
+  status?: ProjectStatus;
   attachments?: string;
   courseId: string;
   proposalId: string;
@@ -80,9 +83,9 @@ export class ProjectController {
         selectedFeedbackId,
       } = req.body ?? {};
 
-      requireFields({ title, description, status, courseId, proposalId });
+      requireFields({ courseId, proposalId });
 
-      if (!isProjectStatus(status)) {
+      if (status !== undefined && !isProjectStatus(status)) {
         throw new InvalidPayloadError("Invalid project status");
       }
 

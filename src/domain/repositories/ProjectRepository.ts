@@ -40,6 +40,7 @@ export interface ProjectRepository {
   delete(id: string): Promise<void>;
   findPaginated(params: ListParams): Promise<Paginated<Project>>;
   findById(id: string): Promise<Project | null>;
+  findActiveByProposalId(proposalId: string): Promise<Project | null>;
   /** Sets the project as COMPLETED and stores its files atomically. */
   complete(id: string, data: CompleteProjectParams): Promise<Project>;
   isStudentAssigned(projectId: string, userId: string): Promise<boolean>;

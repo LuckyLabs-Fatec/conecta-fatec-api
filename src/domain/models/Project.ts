@@ -17,6 +17,17 @@ export interface Project {
   outcome?: ProjectOutcome;
   publishToCommunity: boolean;
   completedAt?: Date;
+  /** Filled on list queries. */
+  courseName?: string;
+  /** Active students assigned to the project; filled on list queries. */
+  students?: ProjectMember[];
+}
+
+export interface ProjectMember {
+  userId: string;
+  name?: string;
+  email: string;
+  groupName?: string;
 }
 
 /** Completed project exposed in the public community showcase. */
