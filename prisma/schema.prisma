@@ -96,10 +96,25 @@ model Proposal {
   suggestedCourse             Course?        @relation("ProposalSuggestedCourse", fields: [suggestedCourseId], references: [id])
   projects                    Project[]
   notifications               Notification[]
+  files                       ProposalFile[]
   createdAt                   DateTime       @default(now()) @map("created_at")
   updatedAt                   DateTime       @updatedAt @map("updated_at")
 
   @@map("proposals")
+}
+
+model ProposalFile {
+  id         String   @id @default(uuid()) @map("id") @db.Uuid
+  proposalId String   @map("proposal_id") @db.Uuid
+  fileName   String   @map("file_name") @db.VarChar(255)
+  mimeType   String   @map("mime_type") @db.VarChar(100)
+  size       Int      @map("size")
+  data       Bytes    @map("data")
+  createdAt  DateTime @default(now()) @map("created_at")
+  proposal   Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+
+  @@index([proposalId])
+  @@map("proposal_files")
 }
 
 model Notification {
