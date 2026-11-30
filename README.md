@@ -27,7 +27,14 @@ API backend para gerenciamento das informações do Fatec Conecta.
 
 ## 🏗️ Arquitetura da Solução
 
-Cliente/API Consumer -> API Express -> Camada de Controllers -> Repositórios Prisma -> Banco de Dados PostgreSQL
+Cliente/API Consumer -> API Express -> Camada de Controllers -> Casos de uso (regras de negócio) -> Repositórios Prisma -> Banco de Dados PostgreSQL
+
+Organização das pastas em `src/`:
+
+- `domain`: modelos, erros, contratos de repositório e casos de uso (regras de negócio, sem dependência de framework).
+- `infra`: implementações com Prisma, classificador de propostas e configuração.
+- `presentation`: controllers HTTP, validação de payload e mapeamento de erros para status HTTP.
+- `main`: rotas, factories (injeção de dependências), middlewares e documentação Swagger.
 
 Documentação da API disponível localmente em:
 
@@ -61,7 +68,8 @@ Documentação da API disponível localmente em:
 ## 🛠️ Tecnologias Utilizadas
 
 - **Linguagem**: TypeScript
-- **Frontend**: React, Next.js (em desenvolvimento)
+- **Frontend**: React, Next.js ([conecta-fatec](https://github.com/LuckyLabs-Fatec/conecta-fatec))
+- **IA**: Claude (Anthropic) para sugestão de curso das propostas
 - **Backend**: Node.js, Express
 - **Banco de Dados**: PostgreSQL, Prisma
 - **Infraestrutura**: Render, Neon
@@ -71,13 +79,38 @@ Documentação da API disponível localmente em:
 
 ## ⚙️ Funcionalidades
 
-- Autenticação e cadastro de usuários.
-- Gerenciamento de propostas.
-- Gerenciamento de cursos.
-- Gerenciamento de projetos.
-- Gerenciamento de feedbacks.
-- Gerenciamento de notificações.
-- Gerenciamento de alunos em projetos.
+- Autenticação JWT e cadastro de usuários com perfis `SOCIETY`, `STUDENT`, `MEDIATOR` e `ADMIN`.
+- Propostas com anexos (`/proposals/:id/files`), parecer do mediador e sugestão de curso por IA (`POST /proposals/:id/classify`).
+- Fluxo de status de propostas com regras validadas na API (veja abaixo).
+- Criação de projetos a partir de propostas aprovadas, com curso, prazo e alunos atribuídos por grupo.
+- Conclusão de projetos com resumo, detalhes técnicos, resultado, fotos e relatório final.
+- Vitrine pública da comunidade (`GET /projects/showcase`) com os projetos concluídos e autorizados para publicação.
+- Notificações por usuário a cada mudança no ciclo de vida da proposta.
+- Gerenciamento de cursos, feedbacks e alunos em projetos.
+
+## 🔄 Fluxo de Propostas e Projetos
+
+```text
+IN_REVIEW ──► PRE_APPROVED ──► APPROVED ──► Projeto (PENDING ► IN_DEVELOPMENT ► COMPLETED) ──► Vitrine
+    │              │               │
+    └──────────────┴───────────────┴──► REJECTED ──► (reaberta) IN_REVIEW
+```
+
+| Status atual | Pode ir para |
+| --- | --- |
+| `IN_REVIEW` | `PRE_APPROVED`, `APPROVED`, `REJECTED` |
+| `PRE_APPROVED` | `APPROVED`, `REJECTED`, `IN_REVIEW` |
+| `APPROVED` | `IN_REVIEW`, `REJECTED` |
+| `REJECTED` | `IN_REVIEW` |
+
+Regras principais (em `src/domain/usecases/proposal/proposalWorkflow.ts`):
+
+- Toda proposta nova começa em `IN_REVIEW`, independentemente do status enviado pelo autor.
+- O autor só edita a própria proposta enquanto ela está em análise e só pode excluir as próprias propostas.
+- Mediadores e administradores registram um parecer (`mediatorNotes`) a cada revisão; manter o mesmo status grava apenas o parecer.
+- Um projeto só pode ser criado a partir de uma proposta `APPROVED`, e cada proposta tem no máximo um projeto ativo (`409 Conflict`).
+- Depois de virar projeto, o status da proposta não pode mais ser alterado (`409 Conflict`).
+- Um projeto concluído aparece na vitrine quando o resultado é publicado com `publishToCommunity`.
 
 ## ✅ Resultados Esperados
 
@@ -108,17 +141,30 @@ PRISMA_DRIVER_ADAPTER=
 JWT_SECRET=
 JWT_EXPIRES_IN=
 CORS_ORIGIN=
+CLASSIFIER_API_KEY=
+CLASSIFIER_MODEL=
 ```
 
 Ou copie o arquivo `.env-example` e renomeie como `.env`.
 
 Se estiver usando um banco PostgreSQL fora do Neon, como o PostgreSQL do Render, defina `PRISMA_DRIVER_ADAPTER=pg`.
 
+`CLASSIFIER_API_KEY` (chave da API da Anthropic) é opcional e só é necessária para a sugestão de curso por IA. `CLASSIFIER_MODEL` usa `claude-haiku-4-5` por padrão.
+
 2. Instale as dependências:
 
 ```bash
 pnpm install
 ```
+
+3. Aplique as migrations e popule o banco com os dados de exemplo:
+
+```bash
+pnpm prisma migrate deploy
+pnpm prisma db seed
+```
+
+O seed é idempotente (pode ser executado várias vezes) e também roda automaticamente no `pnpm start`. Ele cria usuários de teste, cursos, propostas em todos os status, projetos em andamento e quatro projetos concluídos publicados na vitrine, com fotos e relatório final.
 
 ### ▶️ Execução
 
@@ -144,6 +190,7 @@ Após executar o seed do Prisma, utilize os usuários abaixo para testar cada pe
 | MEDIATOR | mediator@example.com | mediator123 |
 | STUDENT | student@example.com | student123 |
 | ADMIN | lucas@admin.com | luckylabs2026 |
+| ADMIN | gustavo@admin.com | luckylabs2026 |
 
 ### 🏗️ Build
 
