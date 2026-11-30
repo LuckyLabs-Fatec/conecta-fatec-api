@@ -92,6 +92,8 @@ model Proposal {
   classificationConfidence    Float?         @map("classification_confidence")
   classificationReason        String?        @map("classification_reason") @db.Text
   classifiedAt                DateTime?      @map("classified_at")
+  mediatorNotes               String?        @map("mediator_notes") @db.Text
+  reviewedAt                  DateTime?      @map("reviewed_at")
   createdBy                   User           @relation(fields: [createdByUserId], references: [id])
   suggestedCourse             Course?        @relation("ProposalSuggestedCourse", fields: [suggestedCourseId], references: [id])
   projects                    Project[]
@@ -169,6 +171,7 @@ model Project {
   students           ProjectStudent[]
   files              ProjectFile[]
 
+  @@index([proposalId])
   @@map("projects")
 }
 
