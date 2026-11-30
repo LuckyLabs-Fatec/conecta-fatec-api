@@ -40,7 +40,7 @@ type GetProjectFileContract = {
 const MAX_FILE_NAME_LENGTH = 255;
 
 /** Multer decodes multipart file names as latin1; restore UTF-8 accents. */
-function normalizeFileName(name: string): string {
+export function normalizeFileName(name: string): string {
   const decoded = Buffer.from(name, "latin1").toString("utf8");
   const safe = decoded.replace(/[\\/\r\n"]/g, "_").trim() || "arquivo";
 

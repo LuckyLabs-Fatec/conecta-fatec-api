@@ -51,6 +51,10 @@ const SIGNATURES: Record<string, (data: Buffer) => boolean> = {
     startsWith(data, [0x50, 0x4b, 0x03, 0x04]),
 };
 
+/** True when the file content starts with the signature expected for its MIME type. */
+export const matchesFileSignature = (mimeType: string, data: Buffer): boolean =>
+  SIGNATURES[mimeType]?.(data) ?? false;
+
 const formatMb = (bytes: number): string => `${bytes / MB} MB`;
 
 export function validateProjectFiles(files: ProjectFileUpload[]): void {
@@ -77,7 +81,7 @@ export function validateProjectFiles(files: ProjectFileUpload[]): void {
         );
       }
 
-      if (!SIGNATURES[file.mimeType]?.(file.data)) {
+      if (!matchesFileSignature(file.mimeType, file.data)) {
         throw new InvalidPayloadError(`O conteúdo de ${file.fileName} não corresponde ao formato informado`);
       }
     }

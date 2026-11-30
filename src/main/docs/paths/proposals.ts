@@ -337,4 +337,66 @@ export const proposalPaths = {
       },
     },
   },
+  "/proposals/{id}/files": {
+    post: {
+      tags: ["Proposals"],
+      summary: "Anexa arquivos à proposta",
+      description:
+        "Requer autenticação via JWT. Apenas o autor da proposta (ou admin) pode anexar. Até 5 arquivos por proposta, 10 MB cada; formatos JPG, PNG, WEBP, PDF e DOCX.",
+      security: [{ bearerAuth: [] }],
+      parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+      requestBody: {
+        required: true,
+        content: {
+          "multipart/form-data": {
+            schema: {
+              type: "object",
+              properties: { files: { type: "array", items: { type: "string", format: "binary" } } },
+              required: ["files"],
+            },
+          },
+        },
+      },
+      responses: {
+        201: {
+          description: "Arquivos anexados",
+          content: { "application/json": { schema: { type: "object", properties: { files: { type: "array", items: { type: "object", properties: { id: { type: "string", format: "uuid" }, fileName: { type: "string" }, mimeType: { type: "string" }, size: { type: "integer" }, createdAt: { type: "string", format: "date-time" } } } } } } } },
+        },
+        400: { description: "Arquivos inválidos ou acima do limite", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+        403: { description: "Usuário não é o autor da proposta", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+        404: { description: "Proposta não encontrada", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+        413: { description: "Arquivo acima do tamanho máximo", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+      },
+    },
+    get: {
+      tags: ["Proposals"],
+      summary: "Lista anexos da proposta",
+      description: "Requer autenticação via JWT. Disponível para o autor e para STUDENT, MEDIATOR e ADMIN.",
+      security: [{ bearerAuth: [] }],
+      parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+      responses: {
+        200: {
+          description: "Metadados dos anexos (sem o conteúdo)",
+          content: { "application/json": { schema: { type: "object", properties: { files: { type: "array", items: { type: "object", properties: { id: { type: "string", format: "uuid" }, fileName: { type: "string" }, mimeType: { type: "string" }, size: { type: "integer" }, createdAt: { type: "string", format: "date-time" } } } } } } } },
+        },
+        404: { description: "Proposta não encontrada", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+      },
+    },
+  },
+  "/proposals/{id}/files/{fileId}": {
+    get: {
+      tags: ["Proposals"],
+      summary: "Baixa anexo da proposta",
+      description: "Requer autenticação via JWT. Disponível para o autor e para STUDENT, MEDIATOR e ADMIN.",
+      security: [{ bearerAuth: [] }],
+      parameters: [
+        { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        { name: "fileId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+      ],
+      responses: {
+        200: { description: "Conteúdo binário do arquivo" },
+        404: { description: "Arquivo não encontrado", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+      },
+    },
+  },
 } as const;
