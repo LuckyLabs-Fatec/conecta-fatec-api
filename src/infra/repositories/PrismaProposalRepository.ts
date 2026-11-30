@@ -1,7 +1,7 @@
-import { ProposalStatus as PrismaProposalStatus } from "@prisma/client";
+import { ProjectStatus as PrismaProjectStatus, ProposalStatus as PrismaProposalStatus } from "@prisma/client";
 
 import { Proposal } from "@/domain/models/Proposal";
-import { ProposalStatus } from "@/domain/models/Status";
+import { ProjectStatus, ProposalStatus } from "@/domain/models/Status";
 import { UserRole } from "@/domain/models/User";
 import {
   ClassifyProposalParams,
@@ -13,6 +13,18 @@ import {
   UpdateProposalParams,
 } from "@/domain/repositories/ProposalRepository";
 import { getPrismaClient } from "@/infra/database/prisma/client";
+
+/** Author plus the active project (if any) opened from the proposal. */
+export const PROPOSAL_INCLUDE = {
+  createdBy: true,
+  projects: {
+    where: { active: true },
+    select: { id: true, status: true },
+    take: 1,
+  },
+} as const;
+
+type ProposalInclude = typeof PROPOSAL_INCLUDE;
 
 type PrismaClientLike = {
   proposal: {
@@ -32,9 +44,7 @@ type PrismaClientLike = {
           };
         };
       };
-      include: {
-        createdBy: true;
-      };
+      include: ProposalInclude;
     }): Promise<ProposalRecord>;
     update(args: {
       where: {
@@ -54,14 +64,14 @@ type PrismaClientLike = {
         classificationConfidence?: number | null;
         classificationReason?: string | null;
         classifiedAt?: Date | null;
+        mediatorNotes?: string | null;
+        reviewedAt?: Date;
       };
-      include: {
-        createdBy: true;
-      };
+      include: ProposalInclude;
     }): Promise<ProposalRecord>;
     findUnique(args: {
       where: { id: string };
-      include: { createdBy: true };
+      include: ProposalInclude;
     }): Promise<ProposalRecord | null>;
     findMany(args?: {
       skip?: number;
@@ -73,9 +83,7 @@ type PrismaClientLike = {
         createdByUserId?: string;
         active?: boolean;
       };
-      include?: {
-        createdBy?: true;
-      };
+      include?: ProposalInclude;
     }): Promise<ProposalRecord[]>;
     count(args?: {
       where?: {
@@ -110,6 +118,9 @@ type ProposalRecord = {
   classificationConfidence: number | null;
   classificationReason: string | null;
   classifiedAt: Date | null;
+  mediatorNotes?: string | null;
+  reviewedAt?: Date | null;
+  projects?: Array<{ id: string; status: PrismaProjectStatus }>;
 };
 
 function mapProposal(record: ProposalRecord): Proposal {
@@ -135,6 +146,11 @@ function mapProposal(record: ProposalRecord): Proposal {
     classificationConfidence: record.classificationConfidence ?? undefined,
     classificationReason: record.classificationReason ?? undefined,
     classifiedAt: record.classifiedAt ?? undefined,
+    mediatorNotes: record.mediatorNotes ?? undefined,
+    reviewedAt: record.reviewedAt ?? undefined,
+    project: record.projects?.[0]
+      ? { id: record.projects[0].id, status: record.projects[0].status as ProjectStatus }
+      : undefined,
   };
 }
 
@@ -160,9 +176,7 @@ export class PrismaProposalRepository implements ProposalRepository {
           },
         },
       },
-      include: {
-        createdBy: true,
-      },
+      include: PROPOSAL_INCLUDE,
     });
 
     return mapProposal(createdProposal);
@@ -171,7 +185,7 @@ export class PrismaProposalRepository implements ProposalRepository {
   async findById(id: string): Promise<Proposal | null> {
     const proposal = await this.db.proposal.findUnique({
       where: { id },
-      include: { createdBy: true },
+      include: PROPOSAL_INCLUDE,
     });
 
     return proposal ? mapProposal(proposal) : null;
@@ -186,7 +200,7 @@ export class PrismaProposalRepository implements ProposalRepository {
         classificationReason: data.classificationReason,
         classifiedAt: data.classifiedAt,
       },
-      include: { createdBy: true },
+      include: PROPOSAL_INCLUDE,
     });
 
     return mapProposal(updated);
@@ -202,6 +216,8 @@ export class PrismaProposalRepository implements ProposalRepository {
       optionalContactPhone?: string;
       optionalContactPhoneIsWhats?: boolean;
       optionalContactEmail?: string;
+      mediatorNotes?: string | null;
+      reviewedAt?: Date;
     } = {};
 
     if (data.title !== undefined) updateData.title = data.title;
@@ -215,11 +231,13 @@ export class PrismaProposalRepository implements ProposalRepository {
       updateData.optionalContactPhoneIsWhats = data.optionalContactPhoneIsWhats;
     if (data.optionalContactEmail !== undefined)
       updateData.optionalContactEmail = data.optionalContactEmail;
+    if (data.mediatorNotes !== undefined) updateData.mediatorNotes = data.mediatorNotes;
+    if (data.reviewedAt !== undefined) updateData.reviewedAt = data.reviewedAt;
 
     const updatedProposal = await this.db.proposal.update({
       where: { id },
       data: updateData,
-      include: { createdBy: true },
+      include: PROPOSAL_INCLUDE,
     });
 
     return mapProposal(updatedProposal);
@@ -229,7 +247,7 @@ export class PrismaProposalRepository implements ProposalRepository {
     await this.db.proposal.update({
       where: { id },
       data: { active: false },
-      include: { createdBy: true },
+      include: PROPOSAL_INCLUDE,
     });
   }
 
@@ -244,7 +262,7 @@ export class PrismaProposalRepository implements ProposalRepository {
         take: params.limit,
         orderBy: { submissionDate: "desc" },
         where,
-        include: { createdBy: true },
+        include: PROPOSAL_INCLUDE,
       }),
     ]);
 
@@ -268,7 +286,7 @@ export class PrismaProposalRepository implements ProposalRepository {
         take: params.limit,
         orderBy: { submissionDate: "desc" },
         where,
-        include: { createdBy: true },
+        include: PROPOSAL_INCLUDE,
       }),
     ]);
 

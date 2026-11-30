@@ -653,7 +653,7 @@ describe("ProposalController", () => {
     expect(updateProposalMock.execute).toHaveBeenCalledWith(
       proposalId,
       { status: ProposalStatus.REJECTED },
-      { actorId: mediatorId, note: "Fora do escopo" },
+      { actorId: mediatorId, actorRole: UserRole.MEDIATOR, note: "Fora do escopo" },
     );
     expect(res.status).toHaveBeenCalledWith(200);
   });
@@ -679,7 +679,7 @@ describe("ProposalController", () => {
     expect(updateProposalMock.execute).toHaveBeenCalledWith(
       proposalId,
       { title: "New title" },
-      { actorId: userId, note: undefined },
+      { actorId: userId, actorRole: UserRole.SOCIETY, note: undefined },
     );
   });
 

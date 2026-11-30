@@ -1,5 +1,5 @@
 import { UserRole } from "@/domain/models/User";
-import { ProposalStatus } from "@/domain/models/Status";
+import { ProjectStatus, ProposalStatus } from "@/domain/models/Status";
 
 export interface ProposalUser {
   id: string;
@@ -25,4 +25,14 @@ export interface Proposal {
   classificationConfidence?: number;
   classificationReason?: string;
   classifiedAt?: Date;
+  /** Latest feedback written by a mediator to the author. */
+  mediatorNotes?: string;
+  reviewedAt?: Date;
+  /** Active project opened from this proposal, if any. */
+  project?: ProposalProjectSummary;
+}
+
+export interface ProposalProjectSummary {
+  id: string;
+  status: ProjectStatus;
 }

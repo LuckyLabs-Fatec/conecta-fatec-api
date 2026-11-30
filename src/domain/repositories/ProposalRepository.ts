@@ -22,6 +22,8 @@ export type UpdateProposalParams = {
   optionalContactPhone?: string;
   optionalContactPhoneIsWhats?: boolean;
   optionalContactEmail?: string;
+  mediatorNotes?: string | null;
+  reviewedAt?: Date;
 };
 
 export type ClassifyProposalParams = {

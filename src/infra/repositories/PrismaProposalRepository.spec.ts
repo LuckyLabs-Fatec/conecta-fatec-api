@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { PrismaProposalRepository } from "./PrismaProposalRepository";
+import { PROPOSAL_INCLUDE, PrismaProposalRepository } from "./PrismaProposalRepository";
 
 import { ProposalStatus } from "@/domain/models/Status";
 import { UserRole } from "@/domain/models/User";
@@ -62,9 +62,7 @@ describe("PrismaProposalRepository", () => {
           },
         },
       },
-      include: {
-        createdBy: true,
-      },
+      include: PROPOSAL_INCLUDE,
     });
 
     expect(proposal).toEqual({
@@ -183,9 +181,7 @@ describe("PrismaProposalRepository", () => {
       where: {
         active: true,
       },
-      include: {
-        createdBy: true,
-      },
+      include: PROPOSAL_INCLUDE,
     });
   });
 
@@ -335,9 +331,7 @@ describe("PrismaProposalRepository", () => {
         createdByUserId: "society-user-id",
         active: true,
       },
-      include: {
-        createdBy: true,
-      },
+      include: PROPOSAL_INCLUDE,
     });
   });
 });

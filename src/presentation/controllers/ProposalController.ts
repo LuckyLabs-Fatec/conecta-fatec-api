@@ -3,7 +3,9 @@ import { Request, Response } from "express";
 import { ForbiddenError } from "@/domain/errors/ForbiddenError";
 import { InvalidProposalPayloadError } from "@/domain/errors/InvalidProposalPayloadError";
 import { isProposalStatus, ProposalStatus } from "@/domain/models/Status";
+import { ProposalProjectSummary } from "@/domain/models/Proposal";
 import { UserRole } from "@/domain/models/User";
+import { resolveInitialStatus } from "@/domain/usecases/proposal/proposalWorkflow";
 import { getAuthenticatedUser } from "@/presentation/http/AuthenticatedRequest";
 import { HttpErrorMapper } from "@/presentation/mappers/HttpErrorMapper";
 
@@ -31,6 +33,9 @@ export type ProposalResponse = {
   classificationConfidence?: number;
   classificationReason?: string;
   classifiedAt?: Date;
+  mediatorNotes?: string;
+  reviewedAt?: Date;
+  project?: ProposalProjectSummary;
 };
 
 export type CreateProposalRequest = {
@@ -63,6 +68,7 @@ export type CreateProposalContract = {
 export type UpdateProposalContext = {
   /** Authenticated user performing the update. */
   actorId?: string;
+  actorRole?: UserRole;
   /** Message from the mediator to the proposal author (sent as `mediatorNotes`). */
   note?: string;
 };
@@ -73,8 +79,13 @@ export type UpdateProposalContract = {
 
 const STATUS_CHANGE_ROLES: UserRole[] = [UserRole.MEDIATOR, UserRole.ADMIN];
 
+export type DeleteProposalContext = {
+  actorId?: string;
+  actorRole?: UserRole;
+};
+
 export type DeleteProposalContract = {
-  execute(id: string): Promise<void>;
+  execute(id: string, context?: DeleteProposalContext): Promise<void>;
 };
 
 export type ClassifyProposalContract = {
@@ -136,14 +147,14 @@ export class ProposalController {
       optionalContactPhoneIsWhats,
       optionalContactEmail,
     } = req.body ?? {};
-    const authenticatedUserId = getAuthenticatedUser(req)?.userId;
+    const authenticatedUser = getAuthenticatedUser(req);
+    const authenticatedUserId = authenticatedUser?.userId;
 
     try {
       this.validateRequiredFields({
         title,
         description,
         submissionDate,
-        status,
         attachments,
         createdByUserId: authenticatedUserId ?? createdByUserId,
       });
@@ -154,9 +165,15 @@ export class ProposalController {
         throw new InvalidProposalPayloadError("Invalid submission date");
       }
 
-      if (!isProposalStatus(status)) {
+      if (status !== undefined && status !== null && status !== "" && !isProposalStatus(status)) {
         throw new InvalidProposalPayloadError("Invalid proposal status");
       }
+
+      // Authors always start "em análise"; only reviewers may pick another status.
+      const initialStatus = resolveInitialStatus(
+        { userId: authenticatedUserId, role: authenticatedUser?.role },
+        isProposalStatus(status) ? status : undefined,
+      );
 
       const normalizedAttachments = this.normalizeAttachments(attachments);
 
@@ -164,7 +181,7 @@ export class ProposalController {
         title,
         description,
         submissionDate: parsedSubmissionDate,
-        status,
+        status: initialStatus,
         attachments: normalizedAttachments,
         createdByUserId: authenticatedUserId ?? createdByUserId,
         optionalContactPhone,
@@ -309,6 +326,7 @@ export class ProposalController {
 
       const proposal = await this.updateProposal.execute(proposalId, updateData, {
         actorId: authenticatedUser?.userId,
+        actorRole: authenticatedUser?.role,
         note: canSendNote ? (mediatorNotes ?? undefined) : undefined,
       });
       res.status(200).json(this.serializeProposal(proposal));
@@ -332,7 +350,11 @@ export class ProposalController {
         throw new InvalidProposalPayloadError("Proposal ID is required");
       }
 
-      await this.deleteProposal.execute(proposalId);
+      const authenticatedUser = getAuthenticatedUser(req);
+      await this.deleteProposal.execute(proposalId, {
+        actorId: authenticatedUser?.userId,
+        actorRole: authenticatedUser?.role,
+      });
       res.status(204).send();
     } catch (error: unknown) {
       const statusCode = HttpErrorMapper.getStatusCode(error);
@@ -367,17 +389,15 @@ export class ProposalController {
     title?: unknown;
     description?: unknown;
     submissionDate?: unknown;
-    status?: unknown;
     attachments?: unknown;
     createdByUserId?: unknown;
   }) {
-    const { title, description, submissionDate, status, attachments, createdByUserId } = fields;
+    const { title, description, submissionDate, attachments, createdByUserId } = fields;
 
     if (
       !title ||
       !description ||
       !submissionDate ||
-      !status ||
       attachments === undefined ||
       !createdByUserId
     ) {
@@ -444,6 +464,9 @@ export class ProposalController {
       classificationConfidence: proposal.classificationConfidence,
       classificationReason: proposal.classificationReason,
       classifiedAt: proposal.classifiedAt,
+      mediatorNotes: proposal.mediatorNotes,
+      reviewedAt: proposal.reviewedAt,
+      project: proposal.project,
     };
   }
 }
